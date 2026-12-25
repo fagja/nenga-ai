@@ -1,6 +1,6 @@
 # Nenga AI | 年賀状をつくる
 
-**去年の年賀状から、今年の一枚を。** 昨年の年賀状の裏面から差出人を読み取り、挨拶文と一緒に複数の絵柄へ反映できます。画像と入力内容はお使いの端末内で処理します。
+**去年の年賀状から、今年の一枚を。** 昨年の年賀状の裏面から差出人を読み取り、挨拶文と一緒に複数の絵柄へ反映できます。通常の文字認識は端末内で行い、希望する場合はAIによる差出人の整理やイラスト生成も利用できます。
 
 [年賀状をつくる · Open Nenga AI](https://nenga-ai.vercel.app/)
 
@@ -19,7 +19,13 @@ A commissioned postcard editor inspired this independent project for 2027, the Y
 
 ## How it works
 
-The public service serves static files. [Tesseract.js](https://github.com/naptha/tesseract.js) runs Japanese OCR in a browser worker. The recognition engine and language data load from the same site when needed. The service does not upload images or form data. Reloading clears the working session. Saved PDFs remain on your device.
+[Tesseract.js](https://github.com/naptha/tesseract.js) runs Japanese OCR in a browser worker. The recognition engine and language data load from the same site when needed. The original postcard stays on your device. Reloading clears the working session. Saved PDFs remain on your device.
+
+### Optional AI tools
+
+- **AIで差出人を整理** opens an editable copy of the recognized text. Remove any sensitive or unrelated lines before confirming. Only the reviewed text (up to 1,500 characters) is sent via a Vercel Function to OpenRouter for GPT-5 mini. A strict JSON schema constrains the three fields. The server drops values it cannot trace to the text after normalization. This does not correct every OCR error. Compare the suggestions with the original before applying.
+- **AIで別案を作る** offers five styles. GPT Image 2 receives a fixed illustration prompt for a single high-quality landscape image via OpenRouter. Only the style ID leaves the browser. The prompt excludes sender details, greetings and the uploaded image. The editor places text over the resulting art separately.
+- The app does not persist submissions. External provider policies apply to submitted text. On failure the original reader, existing cards and print flow remain available.
 
 The editor renders names and addresses as HTML text. CSS controls the different layouts and limits printing to the selected postcard. The print preview flags missing names, unusual postal codes and small type.
 
@@ -30,22 +36,20 @@ Use Node.js 22 or newer.
 ```sh
 npm ci
 npm run build
-env -u OPENAI_API_KEY node server.mjs
+env -u OPENROUTER_API_KEY node server.mjs
 ```
 
 Open http://127.0.0.1:3027/ in Chrome. Stop with Ctrl+C. The build copies OCR assets and license notices into public/ocr/. For static hosting, publish only public/ after the build. Keep the repository root and environment files outside the web root.
 
 ### Deploy on Vercel
 
-Import the repository as a static project. The checked-in `vercel.json` runs `npm ci` and `npm run build` and publishes only `public/`. The OCR worker, engine and language data are served from the same origin. Keep `OPENAI_API_KEY` out of the hosted project. No API key is needed for the public editor.
+The checked-in `vercel.json` builds static files in `public/` and deploys `api/ai.mjs` as a server-side function. Local OCR, four designs, editing and printing work without credentials.
 
-### Optional local OpenAI integration
+To enable AI, set `OPENROUTER_API_KEY` as a Production secret and redeploy, or supply it in the local server environment. Use a dedicated key with a non-resetting spending cap of at most USD 5. The function checks that cap and remaining credit before each inference. The public endpoint can consume this shared allowance. In-process cooldowns are per instance only. Calls are billed to the key owner, so disable automatic top-ups if appropriate. Do not expose the key in browser code.
 
-For private use, supply OPENAI_API_KEY through the server environment and run `npm start`. The loopback server supports image input through the Responses API and text-free artwork through the Images API. VISION_MODEL defaults to gpt-5-mini and IMAGE_MODEL to gpt-image-1.5.
+## Tests
 
-Reading sends a JPEG copy of the postcard to OpenAI after you choose **読み取る**. Artwork generation sends only a predefined sheep illustration prompt based on the selected style. Sender information is excluded from the illustration request. API calls can incur charges. Use only images you have permission to share.
-
-## Browser tests
+Run `node tests/api.mjs` for isolated server tests with mock responses.
 
 With Chrome installed and the local server running without a key:
 

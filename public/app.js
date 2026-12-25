@@ -17,7 +17,7 @@ const designs=[
   {style:'cut',src:'cut.svg',name:'朱色の切り絵'},
   {style:'family',src:'family.svg',name:'親子羊の水彩'}
 ]
-let selected=0, values={}, dirty=false, local=true, source='', revision=0
+let selected=0, values={}, dirty=false, enabled=false, source='', revision=0
 const status=text=>$('status').textContent=text
 function fill(data){
   for(const key of senderKeys) $(key).value=data[key]
@@ -75,7 +75,7 @@ $('tab1').onclick=()=>tab(true)
 $('tab2').onclick=()=>tab(false)
 $('help').onclick=()=>$('guide').showModal()
 $('guide').querySelector('button').onclick=()=>$('guide').close()
-document.querySelector('form').oninput=changed
+document.querySelector('form').oninput=e=>{if(fields.includes(e.target.id))changed()}
 document.querySelector('form').onsubmit=e=>{
   e.preventDefault()
   if(['address','message'].some(k=>$(k).value.trim().split('\n').length>2)){
@@ -107,12 +107,16 @@ $('proceed').onclick=()=>{
   $('sheet').replaceChildren()
   window.print()
 }
-async function post(path,data){
-  const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+async function post(data){
+  const response=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
   if(!response.ok){
     const problem=await response.json().catch(()=>({}))
-    const messages={busy:'処理中です。少し待ってからお試しください。',quota:'API利用枠または回数制限をご確認ください。',access:'APIキーとモデルの利用権限をご確認ください。',size:'画像を小さくして再度お試しください。'}
+    const messages={busy:'処理中です。少し待ってからお試しください。',quota:'AIの利用枠に達しました。',access:'現在AI機能は利用できません。',budget:'AIの利用上限を確認できません。',size:'送信する文字数を減らしてください。'}
     throw Object.assign(Error(),{notice:messages[problem.error]})
+  }
+  if(data.style){
+    if(!response.headers.get('content-type')?.startsWith('image/'))throw Error()
+    return URL.createObjectURL(await response.blob())
   }
   return response.json()
 }
@@ -120,6 +124,9 @@ function closeOriginal(){
   revision++
   $('original').close()
   $('rawText').textContent=''
+  $('payload').value=''
+  $('assist').hidden=true
+  $('assist').disabled=false
   $('preview').removeAttribute('src')
   if(source.startsWith('blob:'))URL.revokeObjectURL(source)
   source=''
@@ -131,7 +138,7 @@ function showOriginal(src){
   $('preview').src=src
   $('read').disabled=false
   $('crop').value='bottom'
-  $('cropLabel').hidden=!local
+  $('transcript').open=false
   $('transcript').hidden=true
   $('original').show()
   if(matchMedia('(max-width:1050px)').matches)$('original').scrollIntoView()
@@ -156,7 +163,7 @@ async function loadFile(file){
   showOriginal(URL.createObjectURL(file))
   const id=revision
   $('read').disabled=true
-  $('readStatus').textContent=local?'差出人が上部にある場合は「画像全体」を選んでください。':'「読み取る」で原本画像をOpenAIに送信します。API料金が発生します。'
+  $('readStatus').textContent='差出人が上部にある場合は「画像全体」を選んでください。'
   try{
     await $('preview').decode()
     if(id===revision)$('read').disabled=false
@@ -169,29 +176,18 @@ $('read').onclick=async()=>{
   $('read').disabled=true
   $('readStatus').textContent='読み取り中…'
   try{
-    let data
-    if(local){
-      const {recognize}=await import('./recognize.js')
-      if(id!==revision)return
-      const result=await recognize($('preview'),$('crop').value,percent=>{
-        if(id===revision)$('readStatus').textContent='読み取り中… '+percent+'%'
-      })
-      if(id!==revision)return
-      $('rawText').textContent=result.text
-      $('transcript').hidden=!result.text
-      data=result.fields
-    }else{
-      const img=$('preview'),canvas=document.createElement('canvas')
-      const scale=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight))
-      canvas.width=img.naturalWidth*scale
-      canvas.height=img.naturalHeight*scale
-      const ctx=canvas.getContext('2d')
-      ctx.fillStyle='white'
-      ctx.fillRect(0,0,canvas.width,canvas.height)
-      ctx.drawImage(img,0,0,canvas.width,canvas.height)
-      data=await post('/read',{image:canvas.toDataURL('image/jpeg',.92)})
-    }
+    $('assist').hidden=true
+    $('transcript').hidden=true
+    const {recognize}=await import('./recognize.js')
     if(id!==revision)return
+    const result=await recognize($('preview'),$('crop').value,percent=>{
+      if(id===revision)$('readStatus').textContent='読み取り中… '+percent+'%'
+    })
+    if(id!==revision)return
+    $('rawText').textContent=result.text
+    $('transcript').hidden=!result.text
+    $('assist').hidden=!enabled||!result.text
+    const data=result.fields
     if(!Object.values(data).some(Boolean)){
       $('readStatus').textContent='差出人を特定できませんでした。範囲を変えるか、手入力で続けてください。'
       return
@@ -202,33 +198,84 @@ $('read').onclick=async()=>{
   }catch(error){if(id===revision)$('readStatus').textContent=(error.notice||'読み取れませんでした。')+'手入力で続けられます。'}
   finally{if(id===revision)$('read').disabled=false}
 }
-$('generate').onclick=async()=>{
-  const {style,name}=designs[selected]
-  if(!local&&!confirm(name+'の別案を作ります。OpenAIに干支・作風・構図のみ送信します。API料金が発生します。'))return
-  $('generate').disabled=true
-  $('print').disabled=true
-  status('別案を準備中…')
+$('assist').onclick=()=>{
+  $('payload').value=$('rawText').textContent.slice(0,1500)
+  $('review').showModal()
+}
+$('cancelText').onclick=()=>$('review').close()
+$('review').onclose=()=>$('payload').value=''
+$('sendText').onclick=async()=>{
+  const text=$('payload').value.trim()
+  if(!text){$('payload').focus();return}
+  const id=revision
+  const before=senderKeys.map(k=>$(k).value)
+  $('review').close()
+  $('read').disabled=$('assist').disabled=true
+  $('readStatus').textContent='AIで整理しています…'
   try{
-    const src=local?'extra.svg':(await post('/generate',{style})).src
+    const data=await post({text})
+    if(id!==revision)return
+    if(!senderKeys.some(k=>data[k])){
+      $('readStatus').textContent='AIで特定できませんでした。現在の入力を残しました。'
+      return
+    }
+    senderKeys.forEach((key,i)=>{if($(key).value===before[i])$(key).value=data[key]})
+    changed()
+    $('readStatus').textContent='AIの候補です。空欄や誤りを原本と照合してください。'
+  }catch(error){
+    if(id===revision)$('readStatus').textContent=(error.notice||'整理できませんでした。')+'現在の入力を残しました。'
+  }finally{
+    if(id===revision)$('read').disabled=$('assist').disabled=false
+  }
+}
+function addDesign(design){
+  designs.push(design)
+  selected=designs.length-1
+  draw()
+  $('cards').lastChild.scrollIntoView({block:'nearest'})
+}
+$('extra').onclick=()=>{
+  addDesign({src:'extra.svg',style:'gold',name:'初日の出と羊'})
+  $('extra').hidden=true
+}
+$('generate').onclick=()=>{
+  $('artStyle').value=designs[selected].kind||designs[selected].style
+  $('art').showModal()
+}
+$('cancelArt').onclick=()=>$('art').close()
+$('sendArt').onclick=async()=>{
+  const kind=$('artStyle').value
+  const label=$('artStyle').selectedOptions[0].textContent
+  $('art').close()
+  $('generate').disabled=true
+  $('generate').lastChild.textContent='生成中…'
+  let src
+  try{
+    src=await post({style:kind})
     const image=new Image()
     image.src=src
     await image.decode()
-    designs.push({src,style:local?'gold':style,name:local?'初日の出と羊':'AI 別案 '+(designs.length-2)})
-    selected=designs.length-1
-    draw()
-    $('cards').lastChild.scrollIntoView({block:'nearest'})
+    const style=['cut','family'].includes(kind)?kind:'gold'
+    addDesign({src,style,kind,name:label+'（AI）'})
     status('絵柄を追加しました')
-  }catch(error){status(error.notice||'別案を作れませんでした。再度お試しください。')}
-  finally{$('print').disabled=false;$('generate').disabled=local&&designs.length>3}
+  }catch(error){
+    if(src)URL.revokeObjectURL(src)
+    status((error.notice||'生成できませんでした。')+'既存の絵柄は使えます。')
+  }finally{
+    $('generate').disabled=false
+    $('generate').lastChild.textContent='AIで別案を作る'
+  }
 }
 $('drop').after($('original'))
-
-if(document.documentElement.dataset.mode==='server')try{
-  const mode=await (await fetch('/mode')).json()
-  if(typeof mode.local!=='boolean')throw Error()
-  local=mode.local
-}catch{local=true}
-$('mode').textContent=local?'端末内で処理':'OpenAI API'
-$('notice').textContent=local?'画像と入力内容は端末内で処理します。読み取り後は原本と照合してください。':'読取時に原本画像をOpenAIに送信します。'
-if(!local)$('generate').lastChild.textContent='AIで別案を作る'
+$('notice').textContent='通常の読み取りは端末内で行います。原本と照合してください。'
 commit()
+try{
+  const response=await fetch('/api/ai',{cache:'no-store'})
+  enabled=response.ok&&(await response.json()).enabled===true
+}catch{enabled=false}
+if(enabled){
+  $('generate').hidden=false
+  $('mode').textContent='端末内OCR ＋ AI'
+  $('assist').hidden=!$('rawText').textContent
+  $('notice').textContent='原本は端末内で読み取ります。AIで整理する場合のみ、確認した文字を外部に送信します。'
+}

@@ -85,3 +85,10 @@ html,body,main.wrap,.workspace,.designs,#cards,#cards button{display:block;width
 #manual{grid-column:1/-1}
 #readStatus{font-size:14px}
 #cropLabel[hidden],#transcript[hidden]{display:none}
+[hidden]{display:none!important}
+.tools{display:flex;align-items:center;gap:16px}
+#extra{font-size:13px;text-decoration:underline;text-underline-offset:4px}
+#assist{background:var(--red);margin-top:10px}
+#artStyle{font:inherit;background:white;color:var(--ink);width:100%;padding:10px;border:1px solid var(--line);border-radius:7px;margin-top:5px}
+#review,#art{max-height:90dvh;overflow:auto}
+@media(max-width:800px){.bar{align-items:flex-start;flex-wrap:wrap;gap:10px}.tools{flex-wrap:wrap;gap:10px}}
