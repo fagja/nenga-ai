@@ -7,3 +7,5 @@ nenga-site/
 *.zip
 dist/
 public/ocr/
+
+.vercel/

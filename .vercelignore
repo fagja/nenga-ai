@@ -1,0 +1,14 @@
+.env*
+.git/
+node_modules/
+nenga-site/
+*.tar
+*.zip
+dist/
+docs/
+tests/
+public/ocr/
+server.mjs
+prepare-hosted.mjs
+worker-template.txt
+README.md

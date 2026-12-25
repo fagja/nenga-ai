@@ -2,7 +2,7 @@
 
 **去年の年賀状から、今年の一枚を。** 昨年の年賀状の裏面から差出人を読み取り、挨拶文と一緒に複数の絵柄へ反映できます。画像と入力内容はお使いの端末内で処理します。
 
-[年賀状をつくる · Open Nenga AI](https://nenga-ai-hitsuji-2027.balanceditem16.chatgpt.site/)
+[年賀状をつくる · Open Nenga AI](https://nenga-ai.vercel.app/)
 
 ![Nenga AI editor with three Japanese New Year postcard layouts](docs/editor.png)
 
@@ -34,6 +34,10 @@ env -u OPENAI_API_KEY node server.mjs
 ```
 
 Open http://127.0.0.1:3027/ in Chrome. Stop with Ctrl+C. The build copies OCR assets and license notices into public/ocr/. For static hosting, publish only public/ after the build. Keep the repository root and environment files outside the web root.
+
+### Deploy on Vercel
+
+Import the repository as a static project. The checked-in `vercel.json` runs `npm ci` and `npm run build` and publishes only `public/`. The OCR worker, engine and language data are served from the same origin. Keep `OPENAI_API_KEY` out of the hosted project. No API key is needed for the public editor.
 
 ### Optional local OpenAI integration
 
