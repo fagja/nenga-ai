@@ -10,17 +10,17 @@ const paths={
 }
 document.querySelectorAll('[data-icon]').forEach(el=>el.insertAdjacentHTML('afterbegin',
   `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[el.dataset.icon]}"/></svg>`))
-const sample={sender:'年賀 花子',zip:'000-2026',address:'東京都見本区梅町 1-2-3'}
-const fields=[...Object.keys(sample),'titleInput','message','date']
+const senderKeys=['sender','zip','address']
+const fields=[...senderKeys,'titleInput','message','date']
 const designs=[
   {style:'gold',src:'gold.png',name:'金の羊と梅'},
   {style:'cut',src:'cut.svg',name:'朱色の切り絵'},
   {style:'family',src:'family.svg',name:'親子羊の水彩'}
 ]
-let selected=0, values={}, dirty=false, demo=true, source='', revision=0
+let selected=0, values={}, dirty=false, local=true, source='', revision=0
 const status=text=>$('status').textContent=text
 function fill(data){
-  for(const key of Object.keys(sample)) $(key).value=data[key]
+  for(const key of senderKeys) $(key).value=data[key]
 }
 function select(index){
   selected=index
@@ -91,8 +91,6 @@ $('print').onclick=async()=>{
   try{await $('cards').children[selected].querySelector('img').decode()}
   catch{status('画像を読み込めませんでした');return}
   const warnings=[]
-  const remaining=['sender','zip','address'].filter(k=>values[k]===sample[k])
-  if(remaining.length)warnings.push('架空サンプルの'+remaining.map(k=>({sender:'氏名',zip:'郵便番号',address:'住所'})[k]).join('・')+'が残っています。')
   if(values.zip && !/^〒?[0-9]{3}-?[0-9]{4}$/.test(values.zip.normalize('NFKC')))warnings.push('郵便番号が7桁か確認してください。')
   if(!values.sender)warnings.push('差出人の氏名が空欄です。')
   const copy=$('cards').children[selected].querySelector('.card').cloneNode(true)
@@ -121,6 +119,7 @@ async function post(path,data){
 function closeOriginal(){
   revision++
   $('original').close()
+  $('rawText').textContent=''
   $('preview').removeAttribute('src')
   if(source.startsWith('blob:'))URL.revokeObjectURL(source)
   source=''
@@ -131,23 +130,19 @@ function showOriginal(src){
   source=src
   $('preview').src=src
   $('read').disabled=false
-  $('read').hidden=src==='sample.svg'
+  $('crop').value='bottom'
+  $('cropLabel').hidden=!local
+  $('transcript').hidden=true
   $('original').show()
   if(matchMedia('(max-width:1050px)').matches)$('original').scrollIntoView()
 }
 $('manual').onclick=()=>{
-  if(Object.keys(sample).some(k=>$(k).value && $(k).value!==sample[k]) &&
+  if(senderKeys.some(k=>$(k).value) &&
     !confirm('入力した氏名・郵便番号・住所を消して手入力を始めますか？'))return
   closeOriginal()
   fill({sender:'',zip:'',address:''})
   changed()
   $('sender').focus()
-}
-$('sample').onclick=()=>{
-  showOriginal('sample.svg')
-  fill(sample)
-  changed()
-  $('readStatus').textContent='架空の固定読取結果です。原本と見比べて修正し、反映してください。'
 }
 $('upload').onclick=()=>$('file').click()
 $('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''}
@@ -161,7 +156,7 @@ async function loadFile(file){
   showOriginal(URL.createObjectURL(file))
   const id=revision
   $('read').disabled=true
-  $('readStatus').textContent=demo?'デモでは画像を送信せず、架空の固定結果を入力します。':'「読み取る」で原本画像をOpenAIに送信します。API料金が発生します。'
+  $('readStatus').textContent=local?'差出人が上部にある場合は「画像全体」を選んでください。':'「読み取る」で原本画像をOpenAIに送信します。API料金が発生します。'
   try{
     await $('preview').decode()
     if(id===revision)$('read').disabled=false
@@ -169,12 +164,23 @@ async function loadFile(file){
 }
 $('read').onclick=async()=>{
   const id=revision
-  const before=Object.keys(sample).map(k=>$(k).value)
+  const before=senderKeys.map(k=>$(k).value)
+  if(before.some(Boolean)&&!confirm('読み取った候補で差出人欄を置き換えますか？'))return
   $('read').disabled=true
   $('readStatus').textContent='読み取り中…'
   try{
-    let data=sample
-    if(!demo){
+    let data
+    if(local){
+      const {recognize}=await import('./recognize.js')
+      if(id!==revision)return
+      const result=await recognize($('preview'),$('crop').value,percent=>{
+        if(id===revision)$('readStatus').textContent='読み取り中… '+percent+'%'
+      })
+      if(id!==revision)return
+      $('rawText').textContent=result.text
+      $('transcript').hidden=!result.text
+      data=result.fields
+    }else{
       const img=$('preview'),canvas=document.createElement('canvas')
       const scale=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight))
       canvas.width=img.naturalWidth*scale
@@ -186,42 +192,43 @@ $('read').onclick=async()=>{
       data=await post('/read',{image:canvas.toDataURL('image/jpeg',.92)})
     }
     if(id!==revision)return
-    Object.keys(sample).forEach((k,i)=>{if($(k).value===before[i])$(k).value=data[k]})
+    if(!Object.values(data).some(Boolean)){
+      $('readStatus').textContent='差出人を特定できませんでした。範囲を変えるか、手入力で続けてください。'
+      return
+    }
+    senderKeys.forEach((k,i)=>{if($(k).value===before[i])$(k).value=data[k]})
     changed()
-    $('readStatus').textContent=(demo?'架空の固定結果です。':'')+'原本と見比べて修正し、反映してください。'
+    $('readStatus').textContent='原本と見比べて修正し、反映してください。'
   }catch(error){if(id===revision)$('readStatus').textContent=(error.notice||'読み取れませんでした。')+'手入力で続けられます。'}
   finally{if(id===revision)$('read').disabled=false}
 }
 $('generate').onclick=async()=>{
   const {style,name}=designs[selected]
-  if(!demo&&!confirm(name+'の別案を作ります。OpenAIに干支・作風・構図のみ送信します。API料金が発生します。'))return
+  if(!local&&!confirm(name+'の別案を作ります。OpenAIに干支・作風・構図のみ送信します。API料金が発生します。'))return
   $('generate').disabled=true
   $('print').disabled=true
   status('別案を準備中…')
   try{
-    const src=demo?'extra.svg':(await post('/generate',{style})).src
+    const src=local?'extra.svg':(await post('/generate',{style})).src
     const image=new Image()
     image.src=src
     await image.decode()
-    designs.push({src,style:demo?'gold':style,name:demo?'初日の出と羊（デモ）':'AI 別案 '+(designs.length-2)})
+    designs.push({src,style:local?'gold':style,name:local?'初日の出と羊':'AI 別案 '+(designs.length-2)})
     selected=designs.length-1
     draw()
     $('cards').lastChild.scrollIntoView({block:'nearest'})
-    status(demo?'デモ用の固定案を追加しました':'別案を追加しました')
+    status('絵柄を追加しました')
   }catch(error){status(error.notice||'別案を作れませんでした。再度お試しください。')}
-  finally{$('print').disabled=false;$('generate').disabled=demo&&designs.length>3}
+  finally{$('print').disabled=false;$('generate').disabled=local&&designs.length>3}
 }
 $('drop').after($('original'))
-let offline=false
+
 if(document.documentElement.dataset.mode==='server')try{
   const mode=await (await fetch('/mode')).json()
-  if(typeof mode.demo!=='boolean')throw Error()
-  demo=mode.demo
-}catch{offline=true}
-$('mode').textContent=demo?'デモモード':'OpenAI API'
-$('notice').textContent=demo?'読取と別案は固定サンプルです。画像と入力内容は送信しません。':'読取時に原本画像をOpenAIに送信します。'
-$('read').textContent=demo?'固定結果で試す':'読み取る'
-if(offline)$('mode').textContent='接続失敗・デモモード'
-if(demo)fill(sample)
-else $('generate').lastChild.textContent='AIで別案を作る'
+  if(typeof mode.local!=='boolean')throw Error()
+  local=mode.local
+}catch{local=true}
+$('mode').textContent=local?'端末内で処理':'OpenAI API'
+$('notice').textContent=local?'画像と入力内容は端末内で処理します。読み取り後は原本と照合してください。':'読取時に原本画像をOpenAIに送信します。'
+if(!local)$('generate').lastChild.textContent='AIで別案を作る'
 commit()

@@ -1,11 +1,12 @@
 import http from 'node:http'
-import {readFile} from 'node:fs/promises'
+import {readFile,readdir} from 'node:fs/promises'
 const port = Number(process.env.PORT || 3027)
 const host = '127.0.0.1'
 const key = process.env.OPENAI_API_KEY
 const files = {'/':'index.html', ...Object.fromEntries(
-  ['app.js','style.css','gold.png','cut.svg','family.svg','sample.svg','extra.svg'].map(f=>['/'+f,f]))}
-const mime = {html:'text/html',css:'text/css',js:'text/javascript',png:'image/png',svg:'image/svg+xml'}
+  ['app.js','recognize.js','style.css','gold.png','cut.svg','family.svg','extra.svg'].map(f=>['/'+f,f]))}
+for(const file of await readdir(new URL('./public/ocr/',import.meta.url)))files['/ocr/'+file]='ocr/'+file
+const mime = {traineddata:'application/octet-stream',txt:'text/plain',html:'text/html',css:'text/css',js:'text/javascript',png:'image/png',svg:'image/svg+xml'}
 const styles = {
   gold:'Traditional Japanese gold ink and plum blossoms, elegant ram striding to the right, gold leaf flecks',
   cut:'Japanese vermilion cut-paper sheep and pine branches in a round medallion',
@@ -36,18 +37,18 @@ async function readSender(image){
 }
 http.createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   const send=(code,value)=>res.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(value))
   try{
     if(req.headers.host!==host+':'+port) return send(403,{})
     const path=req.url
     if(req.method==='GET'){
-      if(path==='/mode')return send(200,{demo:!key})
+      if(path==='/mode')return send(200,{local:!key})
       if(!Object.hasOwn(files,path))return send(404,{})
       const file=files[path]
       res.setHeader('Content-Type',mime[file.split('.').pop()]+'; charset=utf-8')
       const asset=await readFile(new URL('./public/'+file,import.meta.url))
-      return res.end(file==='index.html'?asset.toString().replace('data-mode="demo"','data-mode="server"'):asset)
+      return res.end(file==='index.html'?asset.toString().replace('data-mode="local"','data-mode="server"'):asset)
     }
     if(!key||req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||
        req.headers['content-type']!=='application/json')return send(403,{})
@@ -68,4 +69,4 @@ http.createServer(async(req,res)=>{
     }
     send(400,{})
   }catch{send(502,{})}
-}).listen(port,host,()=>console.log('Nenga AI http://'+host+':'+port,key?'API':'Demo'))
+}).listen(port,host,()=>console.log('Nenga AI http://'+host+':'+port,key?'API':'Local OCR'))

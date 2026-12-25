@@ -6,3 +6,4 @@ nenga-site/
 *.tar
 *.zip
 dist/
+public/ocr/

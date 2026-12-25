@@ -1,18 +1,18 @@
 <!doctype html>
-<html lang="ja" data-mode="demo"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ja" data-mode="local"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nenga AI ｜ 年賀状をつくる</title><link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
 <body>
-<header><div class="wrap"><strong><svg viewBox="-25 -25 50 50" width="36" height="36" aria-hidden="true"><g fill="#c73e2b"><circle id="petal" cy="-12" r="11"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/></g><circle fill="white" r="5"/></svg>Nenga AI</strong><span id="mode">接続確認中</span><button id="help" data-icon="help">使い方</button></div></header>
+<header><div class="wrap"><strong><svg viewBox="-25 -25 50 50" width="36" height="36" aria-hidden="true"><g fill="#c73e2b"><circle id="petal" cy="-12" r="11"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/></g><circle fill="white" r="5"/></svg>Nenga AI</strong><span id="mode">端末内で処理</span><button id="help" data-icon="help">使い方</button></div></header>
 <main class="wrap">
 <div class="intro"><h1>年賀状をつくる</h1><span>2027年　未年</span><button class="primary" id="print" data-icon="print">印刷・PDF保存</button></div>
 <div class="workspace">
 <aside><nav><button id="tab1" aria-pressed="true" data-icon="user">差出人</button><button id="tab2" aria-pressed="false" data-icon="edit">あいさつ文</button></nav>
-<form>
+<form autocomplete="off">
 <section id="info">
-<div id="drop"><button id="upload" type="button" data-icon="upload">昨年の年賀状を読み込む</button><small>裏面の画像をドロップ｜JPG・PNG</small>
+<div id="drop"><button id="upload" type="button" data-icon="upload">年賀状から差出人を読み取る</button><small>横書きの裏面画像｜JPG・PNG</small>
 <input hidden type="file" id="file" accept="image/jpeg,image/png"></div>
-<button id="sample" type="button">架空のサンプルで試す</button>
-<button id="manual" type="button">差出人を空にして手入力</button>
+
+<button id="manual" type="button">差出人をクリア</button>
 <small id="notice" role="status"></small>
 <label>氏名<input id="sender" maxlength="40"></label>
 <label>郵便番号<input id="zip" placeholder="000-0000" maxlength="10"></label>
@@ -26,12 +26,14 @@
 </section>
 <button id="apply" class="dark">反映</button></form></aside>
 <section class="designs">
-<div class="bar"><h2>デザインを選ぶ</h2><button id="generate" data-icon="spark">別案を試す（デモ）</button></div>
+<div class="bar"><h2>デザインを選ぶ</h2><button id="generate" data-icon="spark">初日の出の柄を追加</button></div>
 <div id="cards"></div>
 <div class="foot"><span data-icon="paper">はがきサイズ　100 × 148 mm</span><span id="status" role="status"></span></div>
 </section></div></main>
-<dialog id="original"><button type="button" id="close" aria-label="閉じる">×</button><h2>昨年の年賀状</h2><img alt="読み込んだ原本" id="preview"><small id="readStatus"></small><button type="button" class="dark" id="read">読み取る</button></dialog>
-<dialog id="guide"><h2>Nenga AI の使い方</h2><p>① 昨年の年賀状の裏面を読み込み、原本と見比べて差出人を修正します。手入力もできます。</p><p>② あいさつ文や年表記を編集し、「反映」で全案を更新します。別案も追加できます。</p><p>③ 印刷画面で用紙をはがき、倍率を100%、余白をなしに設定し、ヘッダーとフッターをオフにしてください。PDF保存もできます。</p><p>入力内容はページを閉じると消えます。</p><button class="dark">閉じる</button></dialog>
+<dialog id="original"><button type="button" id="close" aria-label="閉じる">×</button><h2>昨年の年賀状</h2><img alt="読み込んだ原本" id="preview"><label id="cropLabel">読み取る範囲 <select id="crop"><option value="bottom">下部（差出人欄）</option><option value="all">画像全体</option></select></label>
+<small id="readStatus" role="status"></small>
+<details id="transcript" hidden><summary>読み取った文字を確認</summary><pre id="rawText"></pre></details><button type="button" class="dark" id="read">読み取る</button></dialog>
+<dialog id="guide"><h2>Nenga AI の使い方</h2><p>① 昨年の年賀状の裏面を読み込み、原本と見比べて差出人を修正します。手入力もできます。</p><p>② あいさつ文や年表記を編集し、「反映」で全案を更新します。絵柄はクリックして選べます。</p><p>③ 印刷画面で用紙をはがき、倍率を100%、余白をなしに設定し、ヘッダーとフッターをオフにしてください。PDF保存もできます。</p><p>入力内容はページを閉じると消えます。</p><button class="dark">閉じる</button></dialog>
 <dialog id="proof" aria-labelledby="proofTitle">
 <h2 id="proofTitle">印刷前の確認</h2>
 <p id="caution"></p>

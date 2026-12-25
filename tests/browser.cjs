@@ -4,18 +4,45 @@ const assert=require('node:assert/strict')
 const browser=await chromium.launch({channel:'chrome',headless:true})
 try{
 const p=await browser.newPage({viewport:{width:1360,height:880}})
-p.setDefaultTimeout(4000)
+p.setDefaultTimeout(10000)
 p.on('pageerror',console.log)
 const mock=await browser.newPage()
 mock.setDefaultTimeout(4000)
-p.on('request',r=>{if(r.method()==='POST')throw Error('unexpected POST')})
-const demoURL=process.env.STATIC_URL
+p.on('request',r=>{
+  if(r.method()!=='POST')return
+  const url=new URL(r.url())
+  assert(url.pathname.startsWith('/cdn-cgi/challenge-platform/'),'Unexpected POST from the editor')
+  assert.doesNotMatch(r.postData()||'',/data:image|山田|123-4567|確認 太郎|見本区/)
+
+})
+
+const staticURL=process.env.STATIC_URL
 const localURL=process.env.LOCAL_URL || 'http://127.0.0.1:3027/'
-await p.goto(demoURL || localURL)
+await p.goto(staticURL || localURL)
 await p.waitForSelector('.card')
 
-if(demoURL)await p.screenshot({path:'docs/demo.png',fullPage:true})
-await p.click('#sample')
+assert.equal(await p.inputValue('#sender'),'')
+if(process.env.SCREENSHOT)await p.screenshot({path:'docs/editor.png',fullPage:true})
+const fixture=await p.evaluate(()=>{
+  const c=document.createElement('canvas')
+  c.width=1100;c.height=1500
+  const ctx=c.getContext('2d')
+  ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
+  ctx.font='56px sans-serif'
+  ctx.fillStyle='black'
+  ctx.fillText('謹賀新年',400,200)
+  ctx.fillText('山田 太郎',100,950)
+  ctx.fillText('〒123-4567',100,1060)
+  ctx.fillText('東京都見本区梅町1-2-3',100,1170)
+  return c.toDataURL().split(',')[1]
+})
+await p.setInputFiles('#file',{name:'card.png',mimeType:'image/png',buffer:Buffer.from(fixture,'base64')})
+await p.click('#read')
+await p.waitForSelector('#read:enabled',{timeout:40000})
+assert.match(await p.textContent('#readStatus'),/原本と見比べて/)
+assert.equal(await p.inputValue('#zip'),'123-4567')
+assert.equal(await p.inputValue('#address'),'東京都見本区梅町1-2-3')
+assert.equal(await p.inputValue('#sender'),'山田太郎')
 await p.fill('#sender','確認 太郎')
 await p.click('#apply')
 await p.click('#tab2')
@@ -33,23 +60,19 @@ await p.locator('.option').nth(1).click()
 await p.evaluate(()=>{window.print=()=>window.printCalled=true})
 await p.click('#print')
 await p.waitForSelector('#proof[open]')
-assert.match(await p.innerText('#caution'),/郵便番号・住所/)
+assert.equal(await p.innerText('#caution'),'')
 assert.equal(await p.locator('#sheet .cut').count(),1)
 await p.click('#proceed')
 await p.waitForFunction(()=>window.printCalled)
 await p.emulateMedia({media:'print'})
 assert.equal(await p.locator('.card:visible').count(),1)
 const pdf=await p.pdf({preferCSSPageSize:true})
-console.log(pdf.toString('latin1').match(/\/MediaBox[^\]]+\]/g))
+assert.equal(pdf.toString('latin1').match(/\/MediaBox[^\]]+\]/g)?.length,1)
 await p.emulateMedia({media:'screen'})
 await p.click('#tab1')
-await p.setInputFiles('#file','public/gold.png')
-await p.click('#read')
-assert.equal(await p.inputValue('#sender'),'年賀 花子')
-await p.click('#apply')
 await p.setViewportSize({width:390,height:844})
 await p.reload()
-await p.click('#sample')
+
 await p.fill('#zip','000-1111')
 await p.click('#apply')
 p.once('dialog',d=>d.accept())
@@ -65,9 +88,9 @@ assert.match(await p.textContent('#sheet'),/印刷 確認/)
 await p.click('#back')
 assert.equal(await p.inputValue('#sender'),'印刷 確認')
 console.log('mobile width',await p.evaluate(()=>document.body.scrollWidth))
-console.log('Demo passed')
-if(demoURL)return
-await mock.route('**/mode',route=>route.fulfill({json:{demo:false}}))
+console.log('Editor passed')
+if(staticURL)return
+await mock.route('**/mode',route=>route.fulfill({json:{local:false}}))
 let generation
 await mock.route('**/generate',route=>{
   generation=route.request().postDataJSON()

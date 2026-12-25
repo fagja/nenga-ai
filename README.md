@@ -1,52 +1,53 @@
 # Nenga AI | 年賀状をつくる
 
-**去年の年賀状から、今年の一枚を。** 差出人や挨拶文を一度直すと、同じ内容で3種類の年賀状を比較できます。
+**去年の年賀状から、今年の一枚を。** 昨年の年賀状の裏面から差出人を読み取り、挨拶文と一緒に複数の絵柄へ反映できます。画像と入力内容はお使いの端末内で処理します。
 
-[ログイン不要のデモを開く · Try the demo](https://nenga-ai-hitsuji-2027.balanceditem16.chatgpt.site/)
+[年賀状をつくる · Open Nenga AI](https://nenga-ai-hitsuji-2027.balanceditem16.chatgpt.site/)
 
-![Three Japanese New Year postcard designs with fictional sender details](docs/demo.png)
+![Nenga AI editor with three Japanese New Year postcard layouts](docs/editor.png)
 
 ## Why I built it
 
-A commissioned postcard editor inspired this independent 2027 Year of the Sheep project. Re-entering a long address for each layout makes mistakes easy to miss. Nenga AI separates editable HTML text from artwork and applies one confirmed set of fields to every design. The print preview flags leftover sample details, short postal codes and unusually small text.
+A commissioned postcard editor inspired this independent project for 2027, the Year of the Sheep. Retyping an address for each layout makes mistakes easy to miss. Nenga AI keeps the lettering separate from the artwork so one correction updates every design.
 
-## Try it in a minute
+## Make a postcard
 
-1. Choose **架空のサンプルで試す** to compare a fictional 2026 postcard with its preset sender details. Change the name, or use **差出人を空にして手入力** to start with blank fields.
-2. Open **あいさつ文**, edit the message or year and press **反映**. Compare the gold ram, vermilion paper cut and watercolor family. **別案を試す（デモ）** adds a fourth preset.
-3. Select one design and choose **印刷・PDF保存**. Review the enlarged proof and continue to print or save a PDF. Use 100 × 148 mm portrait paper, 100% scale, no margins and no browser headers or footers.
+1. Choose **年賀状から差出人を読み取る** and open a JPG or PNG up to 20 MB. Select the lower portion or the full image and click **読み取る**. You can also type directly into the form.
+2. Compare the suggested sender details with the original. The reader is designed for horizontal Japanese print. Handwriting, decorative fonts and complex backgrounds can cause errors. Expand **読み取った文字を確認** to copy text the reader could not classify.
+3. Edit the heading, message and date under **あいさつ文**. Click **反映**. Choose the gold ram, vermilion paper cut or watercolor family, or add the sunrise design with **初日の出の柄を追加**.
+4. Choose **印刷・PDF保存**. Review the enlarged proof and print or save a PDF. Use 100 × 148 mm portrait paper, 100% scale, no margins and no headers or footers.
 
-## What runs where
+## How it works
 
-| Feature | Public demo | Optional local server with a key |
-| --- | --- | --- |
-| Reading a JPG or PNG | Local preview and fixed fictional fields | Sends a JPEG copy to the OpenAI Responses API after confirmation |
-| Adding artwork | One preset sunrise design | Requests a single illustration using an allowlisted style, composition and zodiac animal |
-| Editing and printing | In the browser | In the browser |
+The public service serves static files. [Tesseract.js](https://github.com/naptha/tesseract.js) runs Japanese OCR in a browser worker. The recognition engine and language data load from the same site when needed. The service does not upload images or form data. Reloading clears the working session. Saved PDFs remain on your device.
 
-The public demo serves only the files in `public/`. No sign-in or API key is required. It does not upload your image or form data. Reloading clears the working session. Saved PDFs remain on your device.
-
-The optional AI integration is implemented but **unverified with live model output**. The browser tests simulate API failures. No accuracy or speed claims are made.
+The editor renders names and addresses as HTML text. CSS controls the different layouts and limits printing to the selected postcard. The print preview flags missing names, unusual postal codes and small type.
 
 ## Run locally
 
-Use Node.js 22 or newer. No runtime packages are required.
+Use Node.js 22 or newer.
 
 ```sh
+npm ci
+npm run build
 env -u OPENAI_API_KEY node server.mjs
 ```
 
-Open http://127.0.0.1:3027/ in Chrome. Stop with Ctrl+C. For a static deployment, serve only `public/` at the site root or a subpath. Keep the repository root and environment files outside the web root.
+Open http://127.0.0.1:3027/ in Chrome. Stop with Ctrl+C. The build copies OCR assets and license notices into public/ocr/. For static hosting, publish only public/ after the build. Keep the repository root and environment files outside the web root.
 
-For private local experiments, supply OPENAI_API_KEY through your server environment and run `node server.mjs`. VISION_MODEL defaults to gpt-5-mini and IMAGE_MODEL to gpt-image-1.5. Requests can incur charges. Only use images you have permission to share. The server stores no uploads and does not include sender data in generation prompts. The provider's data policies apply to live calls. The local server is intended for loopback use only.
+### Optional local OpenAI integration
+
+For private use, supply OPENAI_API_KEY through the server environment and run `npm start`. The loopback server supports image input through the Responses API and text-free artwork through the Images API. VISION_MODEL defaults to gpt-5-mini and IMAGE_MODEL to gpt-image-1.5.
+
+Reading sends a JPEG copy of the postcard to OpenAI after you choose **読み取る**. Artwork generation sends only a predefined sheep illustration prompt based on the selected style. Sender information is excluded from the illustration request. API calls can incur charges. Use only images you have permission to share.
 
 ## Browser tests
 
-With the local demo running, install Chrome and run:
+With Chrome installed and the local server running without a key:
 
 ```sh
 npm install --no-save --package-lock=false playwright
-node tests/browser.cjs
+npm test
 ```
 
-The suite checks editing, design switching, an extra design, print selection, PDF output, a 390 px viewport and simulated API failures. For static-only checks, set STATIC_URL to the locally served demo URL. Static checks refresh docs/demo.png with fictional data and skip the API mocks. Physical printing has not been tested.
+The suite creates a fictional postcard in memory and checks OCR, corrections, design switching, single-page PDF output, a 390 px viewport and simulated API failures. Set STATIC_URL to test a static deployment instead. Set SCREENSHOT=1 to refresh docs/editor.png.
