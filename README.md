@@ -8,6 +8,12 @@ Nenga AI is a Japanese New Year postcard editor. Reuse the sender details from l
 
 ![Nenga AI showing three postcard designs side by side](docs/editor.png)
 
+## From a client project to Nenga AI
+
+I built the original postcard editor for a client. I gathered requirements directly from the client, revised the application based on their feedback, and delivered it. Nenga AI is a separate project that grew out of that work. It combines on-device text recognition with optional AI assistance so people can reuse last year's sender details and explore new designs.
+
+依頼者に要望を伺い、フィードバックをもとに修正して納品したアプリが出発点です。その後、前年の年賀状から差出人情報を読み取ったり、AIで絵柄を追加したりできる公開版へと発展させました。
+
 ## Create a postcard
 
 1. **Add your details.** Enter your name, postal code and address, or choose **年賀状から差出人を読み取る** to read them from a JPG or PNG up to 20 MB. Check the suggested text against the original.
